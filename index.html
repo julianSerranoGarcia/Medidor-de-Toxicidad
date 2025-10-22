@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Detección de toxicidad — Demo</title>
+  <style>
+    :root{
+      --bg:#0b1220;
+      --panel:#0f1724;
+      --muted:#9aa6b2;
+      --accent:#ff6b6b;
+      --accent-2:#ffa94d;
+      --card:#0d1622;
+      --border:rgba(255,255,255,0.06);
+      --match:#ffd166;
+      --glass: rgba(255,255,255,0.03);
+      --success:#57f287;
+    }
+    html,body{height:100%}
+    body {
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      margin: 28px;
+      background: linear-gradient(180deg,#07101a 0%, #071827 60%), var(--bg);
+      color: #e6eef6;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      max-width:1100px;
+    }
+
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+    h1 { margin:0; font-size:20px; letter-spacing:0.2px; color:#fff; }
+    .status { color:var(--muted); font-size:13px; margin-top:6px; }
+
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border: 1px solid var(--border);
+      border-radius:10px;
+      padding:14px;
+      box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+      margin-bottom:14px;
+    }
+
+    label.label { display:block; font-weight:600; margin-bottom:6px; color:#dbe9ff; }
+
+    textarea {
+      width:100%;
+      min-height:100px;
+      resize:vertical;
+      background:var(--card);
+      border:1px solid rgba(255,255,255,0.04);
+      color:#e6eef6;
+      padding:12px;
+      border-radius:8px;
+      font-size:15px;
+      outline:none;
+    }
+    textarea:focus{ box-shadow:0 0 0 4px rgba(99,102,241,0.06); border-color:rgba(99,102,241,0.6) }
+
+    .controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+    .controls .range-wrap { display:flex; align-items:center; gap:10px; color:var(--muted); }
+    input[type="range"] { accent-color: var(--accent); }
+
+    button {
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+      color:#eaf6ff;
+      border:1px solid rgba(255,255,255,0.06);
+      padding:8px 12px;
+      border-radius:8px;
+      cursor:pointer;
+      font-weight:600;
+      transition: transform .08s ease, box-shadow .08s ease, opacity .08s;
+    }
+    button:active{ transform:translateY(1px) }
+    button:disabled{ opacity:0.45; cursor:default }
+
+    #results .pred {
+      background: linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0.008));
+      border:1px solid rgba(255,255,255,0.03);
+      padding:12px;
+      border-radius:8px;
+      margin-bottom:10px;
+    }
+    .pred.positive { border-left:4px solid var(--accent); background: linear-gradient(90deg, rgba(255,107,107,0.04), rgba(255,255,255,0.01)); }
+    .pred .name { font-weight:700; color:#fff; }
+    .prob { float:right; font-weight:700; color:var(--muted); }
+
+    .match {
+      background: linear-gradient(90deg,var(--match), #ffd89b);
+      color:#1b1b1b;
+      padding:0 6px;
+      border-radius:4px;
+      font-weight:700;
+    }
+
+    /* tabla estilo demo - dark */
+    table.demo { width:100%; border-collapse:collapse; margin-top:18px; font-size:14px; }
+    table.demo th, table.demo td {
+      padding:12px 10px;
+      border-bottom:1px solid rgba(255,255,255,0.03);
+      vertical-align:top;
+    }
+    table.demo thead th {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      color:var(--muted);
+      font-weight:700;
+      border-bottom:1px solid rgba(255,255,255,0.04);
+    }
+    table.demo tbody tr:nth-child(odd){ background: linear-gradient(180deg, rgba(255,255,255,0.004), transparent); }
+    td.center { text-align:center; font-weight:700; }
+    td.null { color:#93a0ad; font-style:italic; text-align:center }
+    td.true { color:var(--accent); text-align:center; font-weight:800 }
+    td.false { color:var(--muted); text-align:center }
+
+    .small { font-size:13px; color:var(--muted) }
+
+    /* responsive */
+    @media (max-width:760px){
+      table.demo th, table.demo td{ padding:8px 6px; font-size:13px }
+      body{ margin:14px }
+    }
+  </style>
+
+  <!-- usar la versión no-minificada para evitar búsqueda .map que da 404 -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/toxicity"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Detector de Toxicidad (tfjs toxicity)</h1>
+      <div class="status small" id="status">Cargando modelo...</div>
+    </div>
+    <div class="small">Umbral: <strong id="thVal">0.90</strong></div>
+  </header>
+
+  <div class="card">
+    <label class="label" for="input">Texto a analizar (una línea)</label>
+    <textarea id="input">you suck</textarea>
+
+    <div class="controls">
+      <div class="range-wrap">
+        <input id="threshold" type="range" min="0" max="1" step="0.01" value="0.90" style="width:220px;">
+      </div>
+
+      <button id="classifyBtn" disabled>Clasificar</button>
+      <button id="clearBtn">Borrar</button>
+      <button id="classifyBatchBtn" disabled>Clasificar ejemplos (tabla)</button>
+    </div>
+  </div>
+
+  <div id="results"></div>
+
+  <div id="tableContainer"></div>
+
+  <script src="./script.js"></script>
+</body>
+</html>
